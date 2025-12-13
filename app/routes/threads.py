@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException
 from typing import List
 from app.database import get_database
 from app.schemas.thread import MessageCreate, ThreadListItem
+from app.utils.vendor_extraction import extract_vendor_info, update_vendor_offer
 from datetime import datetime
 from bson import ObjectId
 import uuid
@@ -83,6 +84,17 @@ async def send_message(deal_id: str, thread_id: str, message: MessageCreate):
             }
         }
     )
+
+    # Extract vendor information from message if it's from a vendor (incoming message)
+    if message.type == "incoming":
+        try:
+            vendor_id = thread.get("vendorId")
+            extracted_info = extract_vendor_info(message.body)
+            if extracted_info:  # Only update if extraction found something
+                await update_vendor_offer(db, vendor_id, deal_id, extracted_info, message.body)
+        except Exception as e:
+            # Log error but don't fail the message send
+            print(f"Error extracting vendor info: {str(e)}")
 
     return {"data": message_dict}
 

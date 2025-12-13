@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     API_HOST: str = "0.0.0.0"
     API_PORT: int = 3000
     CORS_ORIGINS: List[str] = ["*"]
+    ANTHROPIC_API_KEY: str = ""
 
     class Config:
         env_file = ".env"
