@@ -1,0 +1,254 @@
+from fastapi import APIRouter, HTTPException
+from typing import List
+from app.database import get_database
+from app.schemas.deal import (
+    DealCreate, DealListItem, DealDetail, BenchmarkData,
+    CollectionStatus, ComparisonItem, InsightData,
+    PriceInfo, DeliveryInfo, WarrantyInfo, ServiceInfo,
+    DealPriorities, CompletionRule
+)
+from datetime import datetime, timedelta
+from bson import ObjectId
+import uuid
+
+router = APIRouter()
+
+
+@router.get("")
+async def get_deals():
+    """Get all deals"""
+    db = get_database()
+    deals = []
+
+    async for deal in db.deals.find():
+        deals.append({
+            "id": str(deal["_id"]),
+            "title": deal.get("title", ""),
+            "stage": deal.get("status", "setup"),
+            "deadline": deal.get("deadline"),
+            "vendorCount": len(deal.get("shortlistedVendors", [])),
+            "bestPrice": deal.get("bestPrice", 0),
+            "currency": "USD"
+        })
+
+    return {"data": deals}
+
+
+@router.get("/{deal_id}")
+async def get_deal(deal_id: str):
+    """Get single deal details"""
+    db = get_database()
+
+    if not ObjectId.is_valid(deal_id):
+        raise HTTPException(status_code=400, detail="Invalid deal ID")
+
+    deal = await db.deals.find_one({"_id": ObjectId(deal_id)})
+
+    if not deal:
+        raise HTTPException(status_code=404, detail="Deal not found")
+
+    return {
+        "data": {
+            "id": str(deal["_id"]),
+            "title": deal.get("title", ""),
+            "purchaseRequestId": deal.get("purchaseRequestId"),
+            "status": deal.get("status", "setup"),
+            "shortlistedVendors": deal.get("shortlistedVendors", []),
+            "priorities": deal.get("priorities", {
+                "deliveryUrgency": "medium",
+                "priceSensitivity": "medium",
+                "serviceLevel": "standard",
+                "riskTolerance": "medium"
+            }),
+            "completionRule": deal.get("completionRule", {
+                "type": "minimum_quotes",
+                "minimumQuotes": 3
+            }),
+            "deadline": deal.get("deadline"),
+            "createdAt": deal.get("createdAt", datetime.utcnow().isoformat()),
+            "updatedAt": deal.get("updatedAt", datetime.utcnow().isoformat())
+        }
+    }
+
+
+@router.post("")
+async def create_deal(deal: DealCreate):
+    """Create new deal"""
+    db = get_database()
+
+    now = datetime.utcnow().isoformat()
+    deal_dict = {
+        "title": deal.dealName,
+        "selectedCategories": deal.selectedCategories,
+        "description": deal.description,
+        "shortlistedVendors": deal.selectedVendors,
+        "comparisonCategories": deal.comparisonCategories,
+        "budget": deal.budget.dict() if deal.budget else None,
+        "deadline": deal.deadline,
+        "status": "setup",
+        "purchaseRequestId": f"pr{uuid.uuid4().hex[:6]}",
+        "priorities": {
+            "deliveryUrgency": "medium",
+            "priceSensitivity": "high",
+            "serviceLevel": "premium",
+            "riskTolerance": "medium"
+        },
+        "completionRule": {
+            "type": "minimum_quotes",
+            "minimumQuotes": deal.quotesNeeded
+        },
+        "createdAt": now,
+        "updatedAt": now
+    }
+
+    result = await db.deals.insert_one(deal_dict)
+    created_deal = await db.deals.find_one({"_id": result.inserted_id})
+
+    return {
+        "data": {
+            "id": str(created_deal["_id"]),
+            "title": created_deal["title"],
+            "purchaseRequestId": created_deal.get("purchaseRequestId"),
+            "status": created_deal["status"],
+            "shortlistedVendors": created_deal.get("shortlistedVendors", []),
+            "priorities": created_deal.get("priorities"),
+            "completionRule": created_deal.get("completionRule"),
+            "deadline": created_deal.get("deadline"),
+            "createdAt": created_deal["createdAt"],
+            "updatedAt": created_deal["updatedAt"]
+        }
+    }
+
+
+@router.get("/{deal_id}/benchmarks")
+async def get_deal_benchmarks(deal_id: str):
+    """Get market benchmarks for a deal"""
+    db = get_database()
+
+    if not ObjectId.is_valid(deal_id):
+        raise HTTPException(status_code=400, detail="Invalid deal ID")
+
+    deal = await db.deals.find_one({"_id": ObjectId(deal_id)})
+    if not deal:
+        raise HTTPException(status_code=404, detail="Deal not found")
+
+    # Mock benchmarks - in production, calculate from actual offers
+    benchmarks = {
+        "minPrice": {"vendor": "Vendor A", "amount": 4500, "currency": "USD"},
+        "medianPrice": {"amount": 5200, "currency": "USD"},
+        "maxPrice": {"vendor": "Vendor C", "amount": 6000, "currency": "USD"},
+        "bestDelivery": {"vendor": "Vendor B", "days": 3},
+        "bestWarranty": {"vendor": "Vendor A", "terms": "2 years"},
+        "bestService": {"vendor": "Vendor B", "description": "Full management"}
+    }
+
+    return {"data": benchmarks}
+
+
+@router.get("/{deal_id}/collection-status")
+async def get_collection_status(deal_id: str):
+    """Get quote collection progress"""
+    db = get_database()
+
+    if not ObjectId.is_valid(deal_id):
+        raise HTTPException(status_code=400, detail="Invalid deal ID")
+
+    deal = await db.deals.find_one({"_id": ObjectId(deal_id)})
+    if not deal:
+        raise HTTPException(status_code=404, detail="Deal not found")
+
+    # Count threads with replied status
+    replied_count = await db.threads.count_documents({
+        "dealId": deal_id,
+        "status": "replied"
+    })
+
+    total_vendors = len(deal.get("shortlistedVendors", []))
+    min_quotes = deal.get("completionRule", {}).get("minimumQuotes", 3)
+
+    status = {
+        "dealId": deal_id,
+        "received": replied_count,
+        "total": total_vendors,
+        "rule": deal.get("completionRule", {}).get("type", "minimum_quotes"),
+        "minimumQuotes": min_quotes,
+        "deadline": deal.get("deadline") or (datetime.utcnow() + timedelta(days=7)).isoformat(),
+        "met": replied_count >= min_quotes
+    }
+
+    return {"data": status}
+
+
+@router.get("/{deal_id}/comparison")
+async def get_comparison(deal_id: str):
+    """Get vendor comparison table"""
+    db = get_database()
+
+    if not ObjectId.is_valid(deal_id):
+        raise HTTPException(status_code=400, detail="Invalid deal ID")
+
+    deal = await db.deals.find_one({"_id": ObjectId(deal_id)})
+    if not deal:
+        raise HTTPException(status_code=404, detail="Deal not found")
+
+    # Get comparison data from threads/offers
+    comparison = []
+
+    # For now, return mock data - in production, build from actual offers
+    for i, vendor_id in enumerate(deal.get("shortlistedVendors", [])[:3]):
+        vendor = await db.vendors.find_one({"_id": ObjectId(vendor_id)}) if ObjectId.is_valid(vendor_id) else None
+        vendor_name = vendor.get("name") if vendor else f"Vendor {i+1}"
+
+        comparison.append({
+            "vendorId": vendor_id,
+            "vendorName": vendor_name,
+            "currentVersion": {
+                "price": {"amount": 4500 + (i * 700), "currency": "USD"},
+                "deliveryTime": f"{5 - i} days",
+                "warranty": f"{2 + i} years",
+                "paymentTerms": f"Net {30 + (i * 15)}",
+                "version": 1
+            },
+            "evidenceLinks": {
+                "price": [{"type": "email_snippet", "threadId": f"thread{i+1}"}]
+            }
+        })
+
+    return {"data": comparison}
+
+
+@router.get("/{deal_id}/insights")
+async def get_insights(deal_id: str):
+    """Get AI-generated leverage insights"""
+    db = get_database()
+
+    if not ObjectId.is_valid(deal_id):
+        raise HTTPException(status_code=400, detail="Invalid deal ID")
+
+    deal = await db.deals.find_one({"_id": ObjectId(deal_id)})
+    if not deal:
+        raise HTTPException(status_code=404, detail="Deal not found")
+
+    # Mock insights - in production, use AI to generate
+    insights = [
+        {
+            "id": "insight1",
+            "type": "price_gap",
+            "vendorId": "v3",
+            "title": "Price Gap for Vendor C",
+            "description": "$1,300 above median ($5,800 vs $4,500). Vendor A is best price.",
+            "draftMessage": "Hi Vendor C,\n\nThank you for your proposal. We noticed your pricing is $1,300 above market median. Would you be able to revise pricing to match $4,500?\n\nBest regards,\nProcurement Team",
+            "suggestedAction": "Request price match"
+        },
+        {
+            "id": "insight2",
+            "type": "term_gap",
+            "vendorId": "v1",
+            "title": "Vendor B Speed Advantage",
+            "description": "3-day delivery vs Vendor A's 5 days. Worth ~$700 premium if time critical.",
+            "draftMessage": "Hi Vendor A,\n\nWe've received an alternative proposal with 3-day delivery. Could you match this timeline?\n\nBest regards,\nProcurement Team",
+            "suggestedAction": "Request faster delivery"
+        }
+    ]
+
+    return {"data": insights}
