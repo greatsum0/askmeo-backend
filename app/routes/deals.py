@@ -7,6 +7,7 @@ from app.schemas.deal import (
     PriceInfo, DeliveryInfo, WarrantyInfo, ServiceInfo,
     DealPriorities, CompletionRule
 )
+from app.utils.prompt_generator import generate_vendor_email_prompts_for_deal
 from datetime import datetime, timedelta
 from bson import ObjectId
 import uuid
@@ -104,6 +105,22 @@ async def create_deal(deal: DealCreate):
     result = await db.deals.insert_one(deal_dict)
     created_deal = await db.deals.find_one({"_id": result.inserted_id})
 
+    # Generate email prompts for selected vendors
+    vendor_prompts = []
+    if deal.selectedVendors:
+        vendors = []
+        for vendor_id in deal.selectedVendors:
+            if ObjectId.is_valid(vendor_id):
+                vendor = await db.vendors.find_one({"_id": ObjectId(vendor_id)})
+                if vendor:
+                    vendors.append(vendor)
+
+        if vendors:
+            vendor_prompts = generate_vendor_email_prompts_for_deal(
+                deal_data=created_deal,
+                vendors=vendors
+            )
+
     return {
         "data": {
             "id": str(created_deal["_id"]),
@@ -115,7 +132,8 @@ async def create_deal(deal: DealCreate):
             "completionRule": created_deal.get("completionRule"),
             "deadline": created_deal.get("deadline"),
             "createdAt": created_deal["createdAt"],
-            "updatedAt": created_deal["updatedAt"]
+            "updatedAt": created_deal["updatedAt"],
+            "vendorEmailPrompts": vendor_prompts
         }
     }
 
