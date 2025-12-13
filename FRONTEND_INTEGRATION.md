@@ -11,14 +11,15 @@ This document provides all the information needed for frontend developers to int
 2. [Authentication](#authentication)
 3. [Response Format](#response-format)
 4. [Error Handling](#error-handling)
-5. [API Endpoints](#api-endpoints)
+5. [New Feature: Vendor Offers Extraction](#new-feature-vendor-offers-extraction)
+6. [API Endpoints](#api-endpoints)
    - [Deals](#deals)
    - [Vendors](#vendors)
    - [Sourcing Projects](#sourcing-projects)
    - [Threads & Messages](#threads--messages)
    - [Analytics](#analytics)
-6. [TypeScript Types](#typescript-types)
-7. [Example Usage](#example-usage)
+7. [TypeScript Types](#typescript-types)
+8. [Example Usage](#example-usage)
 
 ---
 
@@ -129,6 +130,78 @@ async function apiRequest<T>(endpoint: string): Promise<T> {
 
   return json.data;
 }
+```
+
+---
+
+## New Feature: Vendor Offers Extraction
+
+### Overview
+
+The API now includes **intelligent vendor offer extraction** that automatically analyzes incoming vendor messages and extracts key procurement terms using AI. This allows your frontend to display structured vendor offers without manual data entry.
+
+### How It Works
+
+1. **Automatic Extraction**: When a vendor sends a message via email/thread, the system automatically extracts key terms
+2. **Structured Data**: Terms are parsed into structured fields (unit price, delivery, warranty, etc.)
+3. **Offer Tracking**: System maintains both initial and current offers, plus full history
+4. **Real-Time Updates**: Offer data is available immediately via API endpoints
+
+### Key Endpoints
+
+- `GET /api/deals/:dealId/vendor-offers` - Get all vendor offers for a deal
+- `GET /api/vendors/:vendorId/offers/:dealId` - Get vendor's offers for specific deal
+- `GET /api/vendors/:vendorId/offers` - Get vendor's offers across all deals
+
+### Data Structure
+
+```typescript
+interface VendorOffer {
+  vendorId: string;
+  dealId: string;
+  initialOffer: {
+    unitPrice?: string;
+    delivery?: string;
+    warranty?: string;
+    maintenance?: string;
+    payment_terms?: string;
+    min_order?: string;
+    lead_time?: string;
+    quality_certifications?: string;
+    support?: string;
+    other_terms?: string;
+  };
+  currentOffer: {
+    // Same fields as initialOffer, updated with latest terms
+  };
+  offerHistory: Array<{
+    timestamp: string;          // ISO 8601 date
+    offer: Record<string, any>; // Terms at this point
+    messageBody: string;        // Original vendor message
+  }>;
+}
+```
+
+### Frontend Usage Example
+
+```typescript
+// Fetch all vendor offers for a deal
+const vendorOffers = await fetch(`/api/deals/${dealId}/vendor-offers`).then(r => r.json());
+
+// Display current offers with change tracking
+vendorOffers.data.forEach(offer => {
+  console.log(`Vendor: ${offer.vendorId}`);
+  console.log(`Current Price: ${offer.currentOffer.unitPrice}`);
+  console.log(`Initial Price: ${offer.initialOffer.unitPrice}`);
+  console.log(`Delivery: ${offer.currentOffer.delivery}`);
+  console.log(`Change History: ${offer.offerHistory.length} updates`);
+});
+
+// Track offer evolution
+const priceHistory = offer.offerHistory.map(h => ({
+  date: h.timestamp,
+  price: h.offer.unitPrice
+}));
 ```
 
 ---
@@ -335,6 +408,38 @@ interface Insight {
 
 ---
 
+#### Get Vendor Offers for Deal
+```
+GET /api/deals/:dealId/vendor-offers
+```
+
+**Response:**
+```typescript
+interface VendorOffer {
+  vendorId: string;
+  dealId: string;
+  initialOffer: Record<string, any>;      // First offer terms (never updated)
+  currentOffer: Record<string, any>;      // Latest offer terms
+  offerHistory: Array<{
+    timestamp: string;
+    offer: Record<string, any>;
+    messageBody: string;                  // Original message text
+  }>;
+}
+
+// Response: { data: VendorOffer[] }
+```
+
+**Description:**
+Retrieves all vendor offers for a deal. Offers are automatically extracted from vendor messages and updated in real-time using AI analysis. Each offer contains:
+- **initialOffer**: The terms from the vendor's first message (preserved for reference)
+- **currentOffer**: The latest terms after any negotiations
+- **offerHistory**: Complete history of all offers with timestamps
+
+Extracted fields include: unitPrice, delivery, warranty, maintenance, payment_terms, min_order, lead_time, quality_certifications, support, and other_terms.
+
+---
+
 ### Vendors
 
 #### List All Vendors
@@ -455,6 +560,48 @@ interface CreateVendorRequest {
   notes?: string;
 }
 ```
+
+---
+
+#### Get Vendor Offers (Specific Deal)
+```
+GET /api/vendors/:vendorId/offers/:dealId
+```
+
+**Response:**
+```typescript
+interface VendorOffer {
+  vendorId: string;
+  dealId: string;
+  initialOffer: Record<string, any>;      // First offer terms
+  currentOffer: Record<string, any>;      // Latest offer terms
+  offerHistory: Array<{
+    timestamp: string;
+    offer: Record<string, any>;
+    messageBody: string;
+  }>;
+}
+
+// Response: { data: VendorOffer }
+```
+
+**Description:**
+Retrieves a specific vendor's offers for a deal. Returns the initial offer, current offer, and full history of how terms have evolved during negotiations.
+
+---
+
+#### Get Vendor Offers (All Deals)
+```
+GET /api/vendors/:vendorId/offers
+```
+
+**Response:**
+```typescript
+// Response: { data: VendorOffer[] }
+```
+
+**Description:**
+Retrieves all of a vendor's offers across all deals they're involved in. Useful for analyzing vendor patterns and negotiation history.
 
 ---
 
@@ -1111,11 +1258,14 @@ export const api = new ApiService();
 | GET | `/api/deals/:id/collection-status` | Get quote collection status |
 | GET | `/api/deals/:id/comparison` | Get vendor comparison |
 | GET | `/api/deals/:id/insights` | Get AI insights |
+| GET | `/api/deals/:id/vendor-offers` | Get all vendor offers for deal |
 | GET | `/api/deals/:id/threads` | Get deal threads |
 | POST | `/api/deals/:id/threads/:threadId/messages` | Send message |
 | GET | `/api/vendors` | List all vendors |
 | GET | `/api/vendors/:id` | Get vendor details |
 | GET | `/api/vendors/matches` | Get matched vendors |
+| GET | `/api/vendors/:id/offers/:dealId` | Get vendor offers for specific deal |
+| GET | `/api/vendors/:id/offers` | Get all vendor offers |
 | POST | `/api/vendors` | Create vendor |
 | GET | `/api/sourcing` | List sourcing projects |
 | GET | `/api/sourcing/:id` | Get sourcing project |
