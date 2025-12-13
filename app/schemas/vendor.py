@@ -18,8 +18,18 @@ class VendorCriteria(BaseModel):
     paymentTerms: Optional[List[str]] = None
 
 
+class VendorDocument(BaseModel):
+    id: str
+    filename: str
+    file_type: str
+    file_path: str
+    created_at: str
+
+
 class VendorCreate(BaseModel):
     name: str
+    description: Optional[str] = None
+    behavioral_prompt: Optional[str] = None
     website: Optional[str] = None
     category: str
     region: Optional[str] = None
@@ -27,6 +37,7 @@ class VendorCreate(BaseModel):
     contacts: List[VendorContact] = []
     criteria: Optional[VendorCriteria] = None
     notes: Optional[str] = None
+    documents: Optional[List[VendorDocument]] = []
 
 
 class VendorListItem(BaseModel):
@@ -40,6 +51,8 @@ class VendorListItem(BaseModel):
 class VendorDetail(BaseModel):
     id: str
     name: str
+    description: Optional[str] = None
+    behavioral_prompt: Optional[str] = None
     website: Optional[str] = None
     category: str
     region: Optional[str] = None
@@ -47,6 +60,7 @@ class VendorDetail(BaseModel):
     contacts: List[VendorContact] = []
     criteria: Optional[VendorCriteria] = None
     notes: Optional[str] = None
+    documents: Optional[List[VendorDocument]] = []
     createdAt: str
     updatedAt: str
 

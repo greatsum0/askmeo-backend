@@ -73,6 +73,8 @@ async def get_vendor(vendor_id: str):
         "data": {
             "id": str(vendor["_id"]),
             "name": vendor.get("name", ""),
+            "description": vendor.get("description"),
+            "behavioral_prompt": vendor.get("behavioral_prompt"),
             "website": vendor.get("website"),
             "category": vendor.get("category", ""),
             "region": vendor.get("region"),
@@ -80,6 +82,7 @@ async def get_vendor(vendor_id: str):
             "contacts": vendor.get("contacts", []),
             "criteria": vendor.get("criteria"),
             "notes": vendor.get("notes"),
+            "documents": vendor.get("documents", []),
             "createdAt": vendor.get("createdAt", datetime.utcnow().isoformat()),
             "updatedAt": vendor.get("updatedAt", datetime.utcnow().isoformat())
         }
@@ -156,8 +159,16 @@ async def create_vendor(vendor: VendorCreate):
             contact_dict["id"] = f"c{uuid.uuid4().hex[:6]}"
         contacts.append(contact_dict)
 
+    # Process documents if provided
+    documents = []
+    if vendor.documents:
+        for doc in vendor.documents:
+            documents.append(doc.dict())
+
     vendor_dict = {
         "name": vendor.name,
+        "description": vendor.description,
+        "behavioral_prompt": vendor.behavioral_prompt,
         "website": vendor.website,
         "category": vendor.category,
         "region": vendor.region,
@@ -165,6 +176,7 @@ async def create_vendor(vendor: VendorCreate):
         "contacts": contacts,
         "criteria": vendor.criteria.dict() if vendor.criteria else {},
         "notes": vendor.notes,
+        "documents": documents,
         "createdAt": now,
         "updatedAt": now
     }
@@ -176,11 +188,14 @@ async def create_vendor(vendor: VendorCreate):
         "data": {
             "id": str(created_vendor["_id"]),
             "name": created_vendor["name"],
+            "description": created_vendor.get("description"),
+            "behavioral_prompt": created_vendor.get("behavioral_prompt"),
             "website": created_vendor.get("website"),
             "category": created_vendor["category"],
             "region": created_vendor.get("region"),
             "contacts": created_vendor.get("contacts", []),
             "criteria": created_vendor.get("criteria"),
+            "documents": created_vendor.get("documents", []),
             "createdAt": created_vendor["createdAt"],
             "updatedAt": created_vendor["updatedAt"]
         }
