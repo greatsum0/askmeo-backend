@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException
-from typing import List
+from typing import List, Dict, Any
 from app.database import get_database
 from app.schemas.deal import (
     DealCreate, DealListItem, DealDetail, BenchmarkData,
@@ -8,6 +8,8 @@ from app.schemas.deal import (
     DealPriorities, CompletionRule
 )
 from app.utils.prompt_generator import generate_vendor_email_prompts_for_deal
+from app.services.negotiation import get_negotiation_service
+from app.routes.threads import _create_and_send_initial_message
 from datetime import datetime, timedelta
 from bson import ObjectId
 import uuid
@@ -107,8 +109,12 @@ async def create_deal(deal: DealCreate):
 
     # Generate email prompts for selected vendors
     vendor_prompts = []
+    created_threads = []
+    thread_errors = []
+    vendors = []
+
     if deal.selectedVendors:
-        vendors = []
+        # Fetch all vendors
         for vendor_id in deal.selectedVendors:
             if ObjectId.is_valid(vendor_id):
                 vendor = await db.vendors.find_one({"_id": ObjectId(vendor_id)})
@@ -116,26 +122,89 @@ async def create_deal(deal: DealCreate):
                     vendors.append(vendor)
 
         if vendors:
+            # Generate email prompts
             vendor_prompts = generate_vendor_email_prompts_for_deal(
                 deal_data=created_deal,
                 vendors=vendors
             )
 
-    return {
-        "data": {
-            "id": str(created_deal["_id"]),
-            "title": created_deal["title"],
-            "purchaseRequestId": created_deal.get("purchaseRequestId"),
-            "status": created_deal["status"],
-            "shortlistedVendors": created_deal.get("shortlistedVendors", []),
-            "priorities": created_deal.get("priorities"),
-            "completionRule": created_deal.get("completionRule"),
-            "deadline": created_deal.get("deadline"),
-            "createdAt": created_deal["createdAt"],
-            "updatedAt": created_deal["updatedAt"],
-            "vendorEmailPrompts": vendor_prompts
-        }
+            # Auto-create conversations and send initial messages
+            negotiation_service = await get_negotiation_service()
+
+            for prompt_data in vendor_prompts:
+                vendor_id = prompt_data["vendor_id"]
+                vendor = next((v for v in vendors if str(v.get("_id")) == vendor_id), None)
+                print(f"DEBUG deals.py: vendor_id={vendor_id}, vendor={vendor.get('name') if vendor else 'None'}")
+                print(f"DEBUG deals.py: vendor external_vendor_id={vendor.get('external_vendor_id') if vendor else 'None'}")
+
+                if vendor:
+                    try:
+                        result = await _create_and_send_initial_message(
+                            db=db,
+                            deal_id=str(created_deal["_id"]),
+                            deal_title=created_deal["title"],
+                            vendor_id=vendor_id,
+                            vendor=vendor,
+                            message_body=prompt_data["prompt"],
+                            negotiation_service=negotiation_service
+                        )
+
+                        if result.get("error"):
+                            thread_errors.append({
+                                "vendorId": vendor_id,
+                                "vendorName": vendor.get("name"),
+                                "error": result["error"]
+                            })
+                        else:
+                            thread_obj = result.get("thread")
+                            if thread_obj:
+                                created_threads.append({
+                                    "id": str(thread_obj.get("_id")),
+                                    "dealId": thread_obj.get("dealId"),
+                                    "vendorId": thread_obj.get("vendorId"),
+                                    "externalConversationId": thread_obj.get("externalConversationId"),
+                                    "status": thread_obj.get("status"),
+                                    "lastActivityAt": thread_obj.get("lastActivityAt"),
+                                    "unreads": thread_obj.get("unreads", 0),
+                                    "messageCount": len(thread_obj.get("messages", []))
+                                })
+
+                    except Exception as e:
+                        thread_errors.append({
+                            "vendorId": vendor_id,
+                            "vendorName": vendor.get("name"),
+                            "error": str(e)
+                        })
+
+            # Update deal status based on success
+            new_status = "active" if created_threads else "setup"
+            await db.deals.update_one(
+                {"_id": created_deal["_id"]},
+                {"$set": {"status": new_status}}
+            )
+            created_deal["status"] = new_status
+
+    response_data = {
+        "id": str(created_deal["_id"]),
+        "title": created_deal["title"],
+        "purchaseRequestId": created_deal.get("purchaseRequestId"),
+        "status": created_deal["status"],
+        "shortlistedVendors": created_deal.get("shortlistedVendors", []),
+        "priorities": created_deal.get("priorities"),
+        "completionRule": created_deal.get("completionRule"),
+        "deadline": created_deal.get("deadline"),
+        "createdAt": created_deal["createdAt"],
+        "updatedAt": created_deal["updatedAt"],
+        "vendorEmailPrompts": vendor_prompts
     }
+
+    # Add threads and errors if they exist
+    if created_threads:
+        response_data["threads"] = created_threads
+    if thread_errors:
+        response_data["errors"] = thread_errors
+
+    return {"data": response_data}
 
 
 @router.get("/{deal_id}/benchmarks")

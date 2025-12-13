@@ -27,9 +27,9 @@ class Message(BaseModel):
 
 
 class MessageCreate(BaseModel):
-    from_email: str = Field(alias="from")
-    to: str
-    subject: str
+    from_email: str = Field(default="procurement@company.com", alias="from")
+    to: Optional[str] = None
+    subject: str = "Quote Request"
     body: str
     type: str = "reply"
     attachments: List[Attachment] = []

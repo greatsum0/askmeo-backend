@@ -259,6 +259,7 @@ VENDORS = [
         "name": "Filippo Dunkler",
         "description": "Refined snob, design purist. Won't chase price buyers",
         "behavioral_prompt": FILIPPO_PROMPT,
+        "external_vendor_id": "8",  # External API vendor ID
         "website": "https://dunklerpremium.com",
         "category": "Coffee Equipment",
         "region": "US East",
@@ -286,6 +287,7 @@ VENDORS = [
         "name": "Diana Reyes",
         "description": "Blunt, aggressive, value-obsessed. Undercuts everyone fast",
         "behavioral_prompt": DIANA_PROMPT,
+        "external_vendor_id": "7",  # External API vendor ID
         "website": "https://evergreencoffee.com",
         "category": "Coffee Equipment",
         "region": "US West",
@@ -313,6 +315,7 @@ VENDORS = [
         "name": "Marcus Chen",
         "description": "Hungry competitor, wants to win. Will match any quote",
         "behavioral_prompt": MARCUS_PROMPT,
+        "external_vendor_id": "6",  # External API vendor ID
         "website": "https://pacificespresso.com",
         "category": "Coffee Equipment",
         "region": "US West",
@@ -340,6 +343,7 @@ VENDORS = [
         "name": "Giuseppe Moretti",
         "description": "Old-school veteran, values reliability over flash. Honest to a fault",
         "behavioral_prompt": GIUSEPPE_PROMPT,
+        "external_vendor_id": "5",  # External API vendor ID
         "website": "https://morettiespresso.com",
         "category": "Coffee Equipment",
         "region": "US Midwest",
@@ -405,6 +409,7 @@ async def seed_vendors(db):
             "name": vendor_data["name"],
             "description": vendor_data["description"],
             "behavioral_prompt": vendor_data["behavioral_prompt"],
+            "external_vendor_id": vendor_data.get("external_vendor_id"),  # External API vendor ID
             "website": vendor_data["website"],
             "category": vendor_data["category"],
             "region": vendor_data["region"],
