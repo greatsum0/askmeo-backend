@@ -3,8 +3,14 @@ import json
 from typing import Dict, Any
 from app.config import settings
 
-# Initialize Anthropic client
-client = anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY)
+# Lazy-load the client when first needed
+_client = None
+
+def _get_client():
+    global _client
+    if _client is None:
+        _client = anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY)
+    return _client
 
 
 def extract_vendor_info(message_body: str) -> Dict[str, Any]:
@@ -37,6 +43,7 @@ Vendor message:
 
 Return ONLY a valid JSON object, no other text."""
 
+    client = _get_client()
     message = client.messages.create(
         model="claude-3-5-sonnet-20241022",
         max_tokens=1024,
