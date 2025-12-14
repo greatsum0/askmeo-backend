@@ -2,7 +2,7 @@ from fastapi import APIRouter, HTTPException
 from typing import List, Dict, Any
 from app.database import get_database
 from app.schemas.thread import MessageCreate, ThreadListItem
-from app.utils.vendor_extraction import extract_vendor_info, update_vendor_offer
+from app.utils.vendor_extraction import extract_vendor_info, update_deal_benchmarks
 from app.services.negotiation import get_negotiation_service, NegotiationService
 from datetime import datetime
 from bson import ObjectId
@@ -142,11 +142,11 @@ async def _create_and_send_initial_message(
             }
         )
 
-        # Extract vendor information from AI response
+        # Extract vendor information from AI response and update deal benchmarks
         try:
             extracted_info = extract_vendor_info(incoming_message["body"])
             if extracted_info:
-                await update_vendor_offer(db, vendor_id, deal_id, extracted_info, incoming_message["body"])
+                await update_deal_benchmarks(db, deal_id, vendor_id, extracted_info)
         except Exception as e:
             print(f"Error extracting vendor info: {str(e)}")
 
@@ -327,12 +327,12 @@ async def send_message(deal_id: str, thread_id: str, message: MessageCreate):
             }
         )
 
-        # Extract vendor information from AI response
+        # Extract vendor information from AI response and update deal benchmarks
         try:
             extracted_info = extract_vendor_info(incoming_message["body"])
             print(f"DEBUG threads.py: extracted_info={extracted_info}")
             if extracted_info:
-                await update_vendor_offer(db, vendor_id, deal_id, extracted_info, incoming_message["body"])
+                await update_deal_benchmarks(db, deal_id, vendor_id, extracted_info)
         except Exception as e:
             print(f"Error extracting vendor info: {str(e)}")
 

@@ -278,32 +278,6 @@ async def get_collection_status(deal_id: str):
     return {"data": status}
 
 
-@router.get("/{deal_id}/vendor-offers")
-async def get_deal_vendor_offers(deal_id: str):
-    """Get all vendor offers for a deal"""
-    db = get_database()
-
-    if not ObjectId.is_valid(deal_id):
-        raise HTTPException(status_code=400, detail="Invalid deal ID")
-
-    deal = await db.deals.find_one({"_id": ObjectId(deal_id)})
-    if not deal:
-        raise HTTPException(status_code=404, detail="Deal not found")
-
-    # Get all vendor offers for this deal
-    vendor_offers = []
-    async for offer in db.vendor_offers.find({"dealId": deal_id}):
-        vendor_offers.append({
-            "vendorId": offer.get("vendorId"),
-            "dealId": offer.get("dealId"),
-            "initialOffer": offer.get("initialOffer", {}),
-            "currentOffer": offer.get("currentOffer", {}),
-            "offerHistory": offer.get("offerHistory", [])
-        })
-
-    return {"data": vendor_offers}
-
-
 @router.get("/{deal_id}/comparison")
 async def get_comparison(deal_id: str):
     """Get vendor comparison table - returns real data from vendor negotiations"""

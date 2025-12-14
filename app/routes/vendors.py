@@ -89,61 +89,6 @@ async def get_vendor(vendor_id: str):
     }
 
 
-@router.get("/{vendor_id}/offers/{deal_id}")
-async def get_vendor_offers(vendor_id: str, deal_id: str):
-    """Get vendor's current and initial offers for a specific deal"""
-    db = get_database()
-
-    if not ObjectId.is_valid(vendor_id):
-        raise HTTPException(status_code=400, detail="Invalid vendor ID")
-
-    vendor_offer = await db.vendor_offers.find_one({
-        "vendorId": vendor_id,
-        "dealId": deal_id
-    })
-
-    if not vendor_offer:
-        return {
-            "data": {
-                "vendorId": vendor_id,
-                "dealId": deal_id,
-                "initialOffer": {},
-                "currentOffer": {},
-                "offerHistory": []
-            }
-        }
-
-    return {
-        "data": {
-            "vendorId": vendor_id,
-            "dealId": deal_id,
-            "initialOffer": vendor_offer.get("initialOffer", {}),
-            "currentOffer": vendor_offer.get("currentOffer", {}),
-            "offerHistory": vendor_offer.get("offerHistory", [])
-        }
-    }
-
-
-@router.get("/{vendor_id}/offers")
-async def get_all_vendor_offers(vendor_id: str):
-    """Get all vendor's offers across all deals"""
-    db = get_database()
-
-    if not ObjectId.is_valid(vendor_id):
-        raise HTTPException(status_code=400, detail="Invalid vendor ID")
-
-    vendor_offers = []
-    async for offer in db.vendor_offers.find({"vendorId": vendor_id}):
-        vendor_offers.append({
-            "dealId": offer.get("dealId"),
-            "initialOffer": offer.get("initialOffer", {}),
-            "currentOffer": offer.get("currentOffer", {}),
-            "offerHistory": offer.get("offerHistory", [])
-        })
-
-    return {"data": vendor_offers}
-
-
 @router.post("")
 async def create_vendor(vendor: VendorCreate):
     """Create new vendor"""
