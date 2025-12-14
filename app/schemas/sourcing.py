@@ -1,5 +1,5 @@
 from pydantic import BaseModel
-from typing import Optional, List, Dict
+from typing import Optional, List, Dict, Any
 
 
 class Budget(BaseModel):
@@ -51,3 +51,30 @@ class SourcingDetail(BaseModel):
     usableQuotes: int
     createdAt: str
     purchaseRequest: Optional[PurchaseRequest] = None
+
+
+class VendorSuggestionRequest(BaseModel):
+    selectedCategories: List[str]
+    useCase: str
+    budgetMin: int
+    budgetMax: int
+    currency: str = "USD"
+    priorities: List[str] = []
+    vendorCriteria: Optional[Dict[str, Any]] = None
+
+
+class VendorSuggestion(BaseModel):
+    name: str
+    category: str
+    website: str
+    description: str
+    region: str
+    contactEmail: str
+    matchPercentage: int
+    matchReason: str
+    alreadyExists: bool = False
+
+
+class VendorSuggestionsResponse(BaseModel):
+    suggestions: List[VendorSuggestion]
+    count: int

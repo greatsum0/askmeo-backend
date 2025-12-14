@@ -1,7 +1,14 @@
 from fastapi import APIRouter, HTTPException
 from typing import List
 from app.database import get_database
-from app.schemas.sourcing import SourcingCreate, SourcingListItem, SourcingDetail
+from app.schemas.sourcing import (
+    SourcingCreate,
+    SourcingListItem,
+    SourcingDetail,
+    VendorSuggestionRequest,
+    VendorSuggestionsResponse,
+)
+from app.utils.vendor_suggestions import generate_vendor_suggestions
 from datetime import datetime
 from bson import ObjectId
 import uuid
@@ -98,3 +105,36 @@ async def create_sourcing_project(project: SourcingCreate):
             "createdAt": created_project["createdAt"]
         }
     }
+
+
+@router.post("/vendor-suggestions")
+async def get_vendor_suggestions(request: VendorSuggestionRequest):
+    """
+    Generate AI-powered vendor suggestions based on procurement criteria.
+    Returns up to 5 vendor suggestions with match percentages.
+    """
+    db = get_database()
+
+    try:
+        suggestions = await generate_vendor_suggestions(
+            categories=request.selectedCategories,
+            use_case=request.useCase,
+            budget_min=request.budgetMin,
+            budget_max=request.budgetMax,
+            currency=request.currency,
+            priorities=request.priorities,
+            vendor_criteria=request.vendorCriteria or {},
+            db=db
+        )
+
+        return {
+            "data": {
+                "suggestions": suggestions,
+                "count": len(suggestions)
+            }
+        }
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to generate vendor suggestions: {str(e)}"
+        )

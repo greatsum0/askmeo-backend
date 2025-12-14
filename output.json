@@ -1,0 +1,52 @@
+[
+    {
+        "name": "Steelcase",
+        "category": "Office Furniture",
+        "website": "https://www.steelcase.com",
+        "description": "Global leader in office furniture with exceptional customer service and support. Known for ergonomic seating solutions and reliable delivery logistics across Europe, including Germany.",
+        "region": "North America (Global presence including Europe)",
+        "contactEmail": "contact@steelcase.com",
+        "matchPercentage": 92,
+        "matchReason": "Excellent service reputation, bulk order capability for 100 chairs, strong German distribution network in Munich area, proven delivery reliability"
+    },
+    {
+        "name": "Herman Miller",
+        "category": "Office Furniture",
+        "website": "https://www.hermanmiller.com",
+        "description": "Premium office furniture manufacturer with outstanding customer service and design expertise. Offers comprehensive support for large orders with flexible delivery options.",
+        "region": "North America (Strong European operations)",
+        "contactEmail": "contact@hermanmiller.com",
+        "matchPercentage": 89,
+        "matchReason": "Strong service focus, experience with bulk corporate seating orders, European distribution centers ensure reliable Munich delivery, premium quality cushions seats"
+    },
+    {
+        "name": "Haworth",
+        "category": "Office Furniture",
+        "website": "https://www.haworth.com",
+        "description": "International office furniture provider with dedicated customer service teams and local support. Specializes in efficient large-scale furniture deliveries with customization options.",
+        "region": "North America (Extensive European network)",
+        "contactEmail": "contact@haworth.com",
+        "matchPercentage": 87,
+        "matchReason": "Strong service orientation, experienced with 100+ unit chair orders, established logistics in Germany, dedicated account management for corporate clients"
+    },
+    {
+        "name": "Interstuhl",
+        "category": "Office Furniture",
+        "website": "https://www.interstuhl.com",
+        "description": "German office furniture manufacturer based near Munich area with exceptional local service. Specializes in ergonomic seating with rapid delivery capabilities for regional clients.",
+        "region": "Europe (Germany - Bavaria)",
+        "contactEmail": "contact@interstuhl.de",
+        "matchPercentage": 94,
+        "matchReason": "Local Munich-based vendor eliminating shipping delays, expert service within region, specialized chair manufacturing, fastest possible delivery timeline for bulk orders"
+    },
+    {
+        "name": "Vitra",
+        "category": "Office Furniture",
+        "website": "https://www.vitra.com",
+        "description": "Swiss-based premium furniture company with strong European distribution and excellent customer service. Known for quality seating solutions and reliable bulk order fulfillment.",
+        "region": "Europe (Switzerland with German operations)",
+        "contactEmail": "contact@vitra.com",
+        "matchPercentage": 85,
+        "matchReason": "Proximity to Munich region, strong service reputation, experience with large corporate orders, reliable delivery network across Germany"
+    }
+]

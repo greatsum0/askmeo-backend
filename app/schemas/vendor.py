@@ -38,6 +38,7 @@ class VendorCreate(BaseModel):
     criteria: Optional[VendorCriteria] = None
     notes: Optional[str] = None
     documents: Optional[List[VendorDocument]] = []
+    sourcingCategories: Optional[List[str]] = None
 
 
 class VendorListItem(BaseModel):
@@ -61,6 +62,7 @@ class VendorDetail(BaseModel):
     criteria: Optional[VendorCriteria] = None
     notes: Optional[str] = None
     documents: Optional[List[VendorDocument]] = []
+    sourcingCategories: Optional[List[str]] = None
     createdAt: str
     updatedAt: str
 
@@ -70,3 +72,20 @@ class VendorMatch(BaseModel):
     name: str
     category: str
     matchPercentage: int
+
+
+class VendorCreationResult(BaseModel):
+    success: bool
+    vendorId: Optional[str] = None
+    vendorName: str
+    error: Optional[str] = None
+
+
+class BatchVendorCreate(BaseModel):
+    vendors: List[VendorCreate]
+
+
+class BatchVendorCreateResponse(BaseModel):
+    results: List[VendorCreationResult]
+    successCount: int
+    failureCount: int
