@@ -574,7 +574,8 @@ Return a valid JSON object (and ONLY the JSON, no markdown, no code blocks, no e
       "title": "Example insight title",
       "description": "Example description",
       "impact": "high",
-      "recommendation": "Example recommendation"
+      "recommendation": "Example recommendation",
+      "textMessage": "Short text message version to send to vendor according to insight information above."
     }}
   ],
   "summary": "Overall strategic summary",
