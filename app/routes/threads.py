@@ -44,14 +44,9 @@ async def _create_and_send_initial_message(
         now = datetime.utcnow().isoformat()
 
         # Get external vendor ID
-        print(f"DEBUG: vendor keys: {list(vendor.keys()) if vendor else 'None'}")
-        print(f"DEBUG: vendor type: {type(vendor)}")
-        print(f"DEBUG: vendor external_vendor_id raw: {vendor.get('external_vendor_id') if vendor else 'None'}")
         external_vendor_id = vendor.get("external_vendor_id")
-        print(f"DEBUG: external_vendor_id after get: {external_vendor_id}")
         if not external_vendor_id:
             external_vendor_id = str(vendor.get("_id", vendor_id))
-            print(f"DEBUG: falling back to: {external_vendor_id}")
 
         # Get vendor email
         vendor_email = "vendor@example.com"
@@ -335,6 +330,7 @@ async def send_message(deal_id: str, thread_id: str, message: MessageCreate):
         # Extract vendor information from AI response
         try:
             extracted_info = extract_vendor_info(incoming_message["body"])
+            print(f"DEBUG threads.py: extracted_info={extracted_info}")
             if extracted_info:
                 await update_vendor_offer(db, vendor_id, deal_id, extracted_info, incoming_message["body"])
         except Exception as e:

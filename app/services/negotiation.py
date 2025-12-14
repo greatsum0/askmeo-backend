@@ -32,20 +32,14 @@ class NegotiationService:
         Returns:
             Conversation data including the conversation_id
         """
-        print(f"DEBUG negotiation.py: create_conversation called with vendor_id={vendor_id} (type={type(vendor_id)})")
-        payload = {
-            "vendor_id": int(vendor_id) if vendor_id.isdigit() else vendor_id,
-            "title": title
-        }
-        print(f"DEBUG negotiation.py: sending payload={payload}")
         response = await self.client.post(
             f"{self.api_base}/conversations/",
             params={"team_id": self.team_id},
-            json=payload
+            json={
+                "vendor_id": int(vendor_id) if vendor_id.isdigit() else vendor_id,
+                "title": title
+            }
         )
-        print(f"DEBUG negotiation.py: response status={response.status_code}")
-        if response.status_code != 200:
-            print(f"DEBUG negotiation.py: response body={response.text}")
         response.raise_for_status()
         return response.json()
 

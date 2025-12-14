@@ -134,8 +134,6 @@ async def create_deal(deal: DealCreate):
             for prompt_data in vendor_prompts:
                 vendor_id = prompt_data["vendor_id"]
                 vendor = next((v for v in vendors if str(v.get("_id")) == vendor_id), None)
-                print(f"DEBUG deals.py: vendor_id={vendor_id}, vendor={vendor.get('name') if vendor else 'None'}")
-                print(f"DEBUG deals.py: vendor external_vendor_id={vendor.get('external_vendor_id') if vendor else 'None'}")
 
                 if vendor:
                     try:
@@ -209,7 +207,7 @@ async def create_deal(deal: DealCreate):
 
 @router.get("/{deal_id}/benchmarks")
 async def get_deal_benchmarks(deal_id: str):
-    """Get market benchmarks for a deal"""
+    """Get market benchmarks for a deal - returns real data from vendor negotiations"""
     db = get_database()
 
     if not ObjectId.is_valid(deal_id):
@@ -219,15 +217,29 @@ async def get_deal_benchmarks(deal_id: str):
     if not deal:
         raise HTTPException(status_code=404, detail="Deal not found")
 
-    # Mock benchmarks - in production, calculate from actual offers
-    benchmarks = {
-        "minPrice": {"vendor": "Vendor A", "amount": 4500, "currency": "USD"},
-        "medianPrice": {"amount": 5200, "currency": "USD"},
-        "maxPrice": {"vendor": "Vendor C", "amount": 6000, "currency": "USD"},
-        "bestDelivery": {"vendor": "Vendor B", "days": 3},
-        "bestWarranty": {"vendor": "Vendor A", "terms": "2 years"},
-        "bestService": {"vendor": "Vendor B", "description": "Full management"}
-    }
+    # Get real benchmarks from deal if available
+    stored_benchmarks = deal.get("benchmarks")
+
+    if stored_benchmarks and any(v is not None for v in stored_benchmarks.values()):
+        # Return real benchmarks from negotiations
+        benchmarks = {
+            "minPrice": stored_benchmarks.get("minPrice") or {"vendor": "N/A", "amount": 0, "currency": "USD"},
+            "medianPrice": stored_benchmarks.get("medianPrice") or {"amount": 0, "currency": "USD"},
+            "maxPrice": stored_benchmarks.get("maxPrice") or {"vendor": "N/A", "amount": 0, "currency": "USD"},
+            "bestDelivery": stored_benchmarks.get("bestDelivery") or {"vendor": "N/A", "days": 0},
+            "bestWarranty": stored_benchmarks.get("bestWarranty") or {"vendor": "N/A", "terms": "N/A"},
+            "bestService": stored_benchmarks.get("bestService") or {"vendor": "N/A", "description": "N/A"}
+        }
+    else:
+        # Return placeholder data when no negotiations have occurred yet
+        benchmarks = {
+            "minPrice": {"vendor": "Awaiting quotes", "amount": 0, "currency": "USD"},
+            "medianPrice": {"amount": 0, "currency": "USD"},
+            "maxPrice": {"vendor": "Awaiting quotes", "amount": 0, "currency": "USD"},
+            "bestDelivery": {"vendor": "Awaiting quotes", "days": 0},
+            "bestWarranty": {"vendor": "Awaiting quotes", "terms": "Awaiting quotes"},
+            "bestService": {"vendor": "Awaiting quotes", "description": "Awaiting quotes"}
+        }
 
     return {"data": benchmarks}
 
@@ -294,7 +306,7 @@ async def get_deal_vendor_offers(deal_id: str):
 
 @router.get("/{deal_id}/comparison")
 async def get_comparison(deal_id: str):
-    """Get vendor comparison table"""
+    """Get vendor comparison table - returns real data from vendor negotiations"""
     db = get_database()
 
     if not ObjectId.is_valid(deal_id):
@@ -304,11 +316,16 @@ async def get_comparison(deal_id: str):
     if not deal:
         raise HTTPException(status_code=404, detail="Deal not found")
 
-    # Get comparison data from threads/offers
-    comparison = []
+    # Get real comparison data from deal if available
+    stored_comparison = deal.get("comparisonData")
 
-    # For now, return mock data - in production, build from actual offers
-    for i, vendor_id in enumerate(deal.get("shortlistedVendors", [])[:3]):
+    if stored_comparison and len(stored_comparison) > 0:
+        # Return real comparison data from negotiations
+        return {"data": stored_comparison}
+
+    # If no comparison data yet, return placeholder for shortlisted vendors
+    comparison = []
+    for i, vendor_id in enumerate(deal.get("shortlistedVendors", [])):
         vendor = await db.vendors.find_one({"_id": ObjectId(vendor_id)}) if ObjectId.is_valid(vendor_id) else None
         vendor_name = vendor.get("name") if vendor else f"Vendor {i+1}"
 
@@ -316,15 +333,13 @@ async def get_comparison(deal_id: str):
             "vendorId": vendor_id,
             "vendorName": vendor_name,
             "currentVersion": {
-                "price": {"amount": 4500 + (i * 700), "currency": "USD"},
-                "deliveryTime": f"{5 - i} days",
-                "warranty": f"{2 + i} years",
-                "paymentTerms": f"Net {30 + (i * 15)}",
-                "version": 1
+                "price": {"amount": 0, "currency": "USD"},
+                "deliveryTime": "Awaiting quote",
+                "warranty": "Awaiting quote",
+                "paymentTerms": "Awaiting quote",
+                "version": 0
             },
-            "evidenceLinks": {
-                "price": [{"type": "email_snippet", "threadId": f"thread{i+1}"}]
-            }
+            "evidenceLinks": {}
         })
 
     return {"data": comparison}
