@@ -2,7 +2,7 @@ from fastapi import APIRouter, HTTPException
 from typing import List, Dict, Any
 from app.database import get_database
 from app.schemas.thread import MessageCreate, ThreadListItem
-from app.utils.vendor_extraction import extract_vendor_info, update_deal_benchmarks, extract_full_comparison_info, update_deal_full_comparison
+from app.utils.vendor_extraction import extract_vendor_info, update_deal_benchmarks, extract_full_comparison_info, update_deal_full_comparison, invalidate_deal_insights
 from app.services.negotiation import get_negotiation_service, NegotiationService
 from datetime import datetime
 from bson import ObjectId
@@ -153,6 +153,9 @@ async def _create_and_send_initial_message(
                 full_comparison_info = extract_full_comparison_info(incoming_message["body"])
                 if full_comparison_info:
                     await update_deal_full_comparison(db, deal_id, vendor_id, vendor_name, full_comparison_info)
+
+                # Invalidate cached insights so they're regenerated on next request
+                await invalidate_deal_insights(db, deal_id)
         except Exception as e:
             print(f"Error extracting vendor info: {str(e)}")
 
@@ -346,6 +349,9 @@ async def send_message(deal_id: str, thread_id: str, message: MessageCreate):
                     vendor = await db.vendors.find_one({"_id": ObjectId(vendor_id)}) if ObjectId.is_valid(vendor_id) else None
                     vendor_name = vendor.get("name", f"Vendor {vendor_id[:6]}") if vendor else f"Vendor {vendor_id[:6]}"
                     await update_deal_full_comparison(db, deal_id, vendor_id, vendor_name, full_comparison_info)
+
+                # Invalidate cached insights so they're regenerated on next request
+                await invalidate_deal_insights(db, deal_id)
         except Exception as e:
             print(f"Error extracting vendor info: {str(e)}")
 

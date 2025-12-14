@@ -360,7 +360,7 @@ async def update_deal_full_comparison(
         if item.get("vendorId") == vendor_id:
             vendor_index = i
             break
-    current_vendor_item = comparison_data[vendor_index] if vendor_index is not None else None   
+    current_vendor_item = comparison_data[vendor_index] if vendor_index is not None else None
     if price_amount is None:
         price_amount = current_vendor_item["currentVersion"].get("price", {}).get("amount") if current_vendor_item else 0
     else:
@@ -417,6 +417,266 @@ async def update_deal_full_comparison(
             "$set": {
                 "fullComparison": comparison_data,
                 "updatedAt": datetime.now(timezone.utc).isoformat()
+            }
+        }
+    )
+
+
+def generate_basic_insights(benchmarks: Dict[str, Any], full_comparison: list) -> list:
+    """
+    Generate basic insights from data patterns without using Claude API.
+    Used as fallback when Claude API fails or returns empty results.
+    """
+    insights = []
+
+    # Pricing insights from benchmarks
+    if benchmarks and benchmarks.get('minPrice') and benchmarks.get('maxPrice'):
+        min_price = benchmarks['minPrice']['amount']
+        max_price = benchmarks['maxPrice']['amount']
+        min_vendor = benchmarks['minPrice'].get('vendor', 'Unknown')
+        max_vendor = benchmarks['maxPrice'].get('vendor', 'Unknown')
+        gap = max_price - min_price
+        gap_percent = (gap / max_price * 100) if max_price > 0 else 0
+
+        insights.append({
+            "category": "pricing",
+            "title": f"Price Gap: ${min_price:,.0f} - ${max_price:,.0f}",
+            "description": f"There is a {gap_percent:.1f}% price difference between vendors. {min_vendor} offers the lowest price at ${min_price:,.0f}, while {max_vendor} is at ${max_price:,.0f}. This represents significant negotiation leverage.",
+            "impact": "high" if gap_percent > 20 else "medium",
+            "recommendation": f"Use {min_vendor}'s quote as a benchmark. Request matching pricing from higher-priced vendors or negotiate added value (warranty, delivery, service) to justify premium pricing."
+        })
+
+    # Delivery insights from comparison
+    if full_comparison and len(full_comparison) > 1:
+        delivery_times = []
+        for vendor in full_comparison:
+            delivery_time = vendor.get('currentVersion', {}).get('deliveryTime')
+            if delivery_time:
+                delivery_times.append({
+                    'time': delivery_time,
+                    'vendor': vendor.get('vendorName', 'Unknown')
+                })
+
+        if delivery_times:
+            delivery_times.sort(key=lambda x: x['time'])
+            fastest = delivery_times[0]
+            slowest = delivery_times[-1]
+
+            if fastest['time'] != slowest['time']:
+                insights.append({
+                    "category": "delivery",
+                    "title": f"Delivery Timeline: {fastest['time']}-{slowest['time']} days",
+                    "description": f"Delivery times vary from {fastest['time']} days ({fastest['vendor']}) to {slowest['time']} days ({slowest['vendor']}). This {slowest['time'] - fastest['time']}-day gap presents an opportunity for timeline optimization and trade-off negotiations.",
+                    "impact": "medium",
+                    "recommendation": f"Prioritize {fastest['vendor']}'s timeline as baseline. For slower vendors, negotiate either faster delivery or compensating value-adds like price reductions or extended payment terms."
+                })
+
+    # Warranty insights
+    warranty_data = []
+    if full_comparison:
+        for vendor in full_comparison:
+            warranty = vendor.get('currentVersion', {}).get('warranty')
+            if warranty:
+                warranty_data.append({
+                    'warranty': warranty,
+                    'vendor': vendor.get('vendorName', 'Unknown')
+                })
+
+    if len(set(w['warranty'] for w in warranty_data)) > 1:  # Only if warranties differ
+        warranty_str = ", ".join([f"{w['vendor']}: {w['warranty']}" for w in warranty_data])
+        insights.append({
+            "category": "warranty",
+            "title": "Warranty Terms Vary Across Vendors",
+            "description": f"Vendors offer different warranty terms: {warranty_str}. Standardizing warranty terms can reduce risk and simplify management.",
+            "impact": "medium",
+            "recommendation": "Negotiate uniform warranty periods across all vendors or select vendors with superior warranty terms as primary suppliers."
+        })
+
+    # Risk assessment
+    if len(full_comparison) > 0:
+        insights.append({
+            "category": "risk",
+            "title": "Vendor Diversification Strategy",
+            "description": f"You have {len(full_comparison)} vendors in this deal. Diversification reduces supply chain risk and improves negotiating position by creating competitive alternatives.",
+            "impact": "medium" if len(full_comparison) > 2 else "high",
+            "recommendation": f"Maintain at least 2-3 qualified vendors. Use performance metrics to incentivize continuous improvement and position new vendors as alternatives if current performance declines."
+        })
+
+    # Negotiation strategy
+    if insights:
+        insights.append({
+            "category": "negotiation",
+            "title": "Leverage Your Negotiation Position",
+            "description": "You have identified multiple areas where vendor terms differ. These differences create leverage points for negotiation. Use competitive intelligence to drive better terms.",
+            "impact": "high",
+            "recommendation": "Develop a tiered negotiation strategy: (1) Lead with the best-in-class offer on each dimension, (2) Give flexibility on secondary items, (3) Extract concessions on priority items. Use your vendor diversity as leverage."
+        })
+
+    return insights[:5]  # Return maximum 5 insights
+
+
+async def generate_leverage_insights(
+    benchmarks: Dict[str, Any],
+    full_comparison: list,
+    deal_priorities: Dict[str, Any],
+    budget: Dict[str, Any]
+) -> Dict[str, Any]:
+    """
+    Uses Claude Haiku to analyze benchmarks and comparison data
+    to generate strategic leverage insights for negotiation.
+    Returns a dict with insights, summary, and confidence score.
+    """
+    # Check what data we have
+    has_benchmarks = bool(benchmarks and benchmarks.get('minPrice'))
+    has_comparison = bool(full_comparison and len(full_comparison) > 0)
+
+    print(f"DEBUG generate_leverage_insights called with:")
+    print(f"  has_benchmarks: {has_benchmarks}, benchmarks keys: {list(benchmarks.keys()) if benchmarks else 'None'}")
+    print(f"  has_comparison: {has_comparison}, comparison count: {len(full_comparison) if full_comparison else 0}")
+
+    # Handle truly empty inputs - no data at all
+    if not has_benchmarks and not has_comparison:
+        print(f"DEBUG: No data available, returning empty insights")
+        return {
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "insights": [],
+            "summary": "Send messages to vendors to start collecting quotes and benchmark data. Insights will be generated automatically.",
+            "confidence_score": 0
+        }
+
+    prompt = f"""You are an expert procurement strategist. Analyze the following procurement deal data and provide ONLY 5 best strategic leverage insights for negotiation.
+
+MARKET BENCHMARKS:
+{json.dumps(benchmarks, indent=2) if benchmarks else "{}"}
+
+VENDOR COMPARISON:
+{json.dumps(full_comparison, indent=2) if full_comparison else "[]"}
+
+DEAL PRIORITIES:
+{json.dumps(deal_priorities, indent=2) if deal_priorities else "{}"}
+
+BUDGET:
+{json.dumps(budget, indent=2) if budget else "{}"}
+
+Generate insights in these categories (provide 2-3 insights per category where applicable):
+1. PRICING: Price negotiation tactics, competitive analysis
+2. DELIVERY: Timeline opportunities and risks
+3. WARRANTY: Warranty leverage and terms
+4. SERVICE: Service level differentiation
+5. RISK: Vendor risk factors and mitigations
+6. NEGOTIATION: Strategic negotiation recommendations
+
+Return a valid JSON object (and ONLY the JSON, no markdown, no code blocks, no explanation):
+{{
+  "insights": [
+    {{
+      "category": "pricing",
+      "title": "Example insight title",
+      "description": "Example description",
+      "impact": "high",
+      "recommendation": "Example recommendation"
+    }}
+  ],
+  "summary": "Overall strategic summary",
+  "confidence_score": 75
+}}
+
+IMPORTANT: Return ONLY valid JSON. No markdown. No code blocks. No extra text. Just the JSON object. Return only best insights based on the data provided."""
+
+    try:
+        client = _get_client()
+        message = client.messages.create(
+            model="claude-haiku-4-5-20251001",
+            max_tokens=2000,
+            messages=[{"role": "user", "content": prompt}]
+        )
+
+        response_text = message.content[0].text.strip()
+        print(f"DEBUG generate_leverage_insights: response_text={response_text}")
+        if response_text.startswith("```"):
+            insight_data = response_text[7:-3]
+        else:
+            insight_data = response_text
+        print(f"DEBUG insight data: response_text={insight_data}")
+        # Try to parse the response as JSON
+        # Handle case where Claude wraps JSON in markdown code blocks
+        # Parse JSON
+        # Try to parse the JSON
+        try:
+            insight_data = json.loads(insight_data)
+            print("Valid JSON")
+        except json.JSONDecodeError as e:
+            print(f"Invalid JSON: {e}")
+
+        # Validate response structure
+        if not isinstance(insight_data, dict):
+            raise ValueError("Response is not a JSON object")
+
+        insights = insight_data.get("insights", [])
+        if not isinstance(insights, list):
+            insights = []
+
+        summary = insight_data.get("summary", "")
+        if not isinstance(summary, str):
+            summary = ""
+
+        confidence_score = insight_data.get("confidence_score", 50)
+        if not isinstance(confidence_score, int):
+            try:
+                confidence_score = int(confidence_score)
+            except (ValueError, TypeError):
+                confidence_score = 50
+
+        # If Claude returned empty insights, use fallback
+        if not insights and (has_benchmarks or has_comparison):
+            print(f"DEBUG: Claude returned empty insights, using fallback")
+            insights = generate_basic_insights(benchmarks, full_comparison)
+            confidence_score = 30
+
+        result = {
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "insights": insights,
+            "summary": summary,
+            "confidence_score": min(100, max(0, confidence_score))
+        }
+        print(f"DEBUG: Returning insights with count: {len(insights)}")
+        return result
+
+    except (json.JSONDecodeError, ValueError, AttributeError) as e:
+        print(f"Failed to parse leverage insights JSON: {e}")
+        print(f"Response text was: {response_text if 'response_text' in locals() else 'N/A'}")
+        # Use fallback insights if Claude fails
+        insights = generate_basic_insights(benchmarks, full_comparison)
+        summary = "Fallback insights generated from deal data. Refresh to retry AI-powered analysis."
+        return {
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "insights": insights,
+            "summary": summary,
+            "confidence_score": 20
+        }
+    except Exception as e:
+        print(f"Error generating leverage insights: {e}")
+        # Use fallback insights if something unexpected happens
+        insights = generate_basic_insights(benchmarks, full_comparison)
+        return {
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "insights": insights,
+            "summary": "Fallback insights generated. Refresh to retry AI analysis.",
+            "confidence_score": 20
+        }
+
+
+async def invalidate_deal_insights(db, deal_id: str) -> None:
+    """Clear cached insights to trigger refresh on next request."""
+    if not ObjectId.is_valid(deal_id):
+        return
+
+    await db.deals.update_one(
+        {"_id": ObjectId(deal_id)},
+        {
+            "$set": {
+                "leverage_insights": None,
+                "insights_last_updated": None
             }
         }
     )

@@ -133,3 +133,18 @@ class InsightData(BaseModel):
     draftMessage: Optional[str] = None
     evidenceLinks: Optional[List[EvidenceLink]] = []
     suggestedAction: str
+
+
+class LeverageInsightItem(BaseModel):
+    category: str  # "pricing", "delivery", "warranty", "service", "risk", "negotiation"
+    title: str
+    description: str
+    impact: str  # "high", "medium", "low"
+    recommendation: str
+
+
+class LeverageInsightResponse(BaseModel):
+    generated_at: str
+    insights: List[LeverageInsightItem]
+    summary: str
+    confidence_score: int  # 0-100

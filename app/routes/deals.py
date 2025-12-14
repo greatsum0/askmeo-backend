@@ -5,7 +5,7 @@ from app.schemas.deal import (
     DealCreate, DealListItem, DealDetail, BenchmarkData,
     CollectionStatus, ComparisonItem, InsightData,
     PriceInfo, DeliveryInfo, WarrantyInfo, ServiceInfo,
-    DealPriorities, CompletionRule
+    DealPriorities, CompletionRule, LeverageInsightResponse
 )
 from app.utils.prompt_generator import generate_vendor_email_prompts_for_deal
 from app.services.negotiation import get_negotiation_service
@@ -324,7 +324,9 @@ async def get_comparison(deal_id: str):
 
 @router.get("/{deal_id}/insights")
 async def get_insights(deal_id: str):
-    """Get AI-generated leverage insights"""
+    """Get AI-generated leverage insights - fetches or generates from Claude Haiku"""
+    from app.utils.vendor_extraction import generate_leverage_insights
+
     db = get_database()
 
     if not ObjectId.is_valid(deal_id):
@@ -334,26 +336,84 @@ async def get_insights(deal_id: str):
     if not deal:
         raise HTTPException(status_code=404, detail="Deal not found")
 
-    # Mock insights - in production, use AI to generate
-    insights = [
-        {
-            "id": "insight1",
-            "type": "price_gap",
-            "vendorId": "v3",
-            "title": "Price Gap for Vendor C",
-            "description": "$1,300 above median ($5,800 vs $4,500). Vendor A is best price.",
-            "draftMessage": "Hi Vendor C,\n\nThank you for your proposal. We noticed your pricing is $1,300 above market median. Would you be able to revise pricing to match $4,500?\n\nBest regards,\nProcurement Team",
-            "suggestedAction": "Request price match"
-        },
-        {
-            "id": "insight2",
-            "type": "term_gap",
-            "vendorId": "v1",
-            "title": "Vendor B Speed Advantage",
-            "description": "3-day delivery vs Vendor A's 5 days. Worth ~$700 premium if time critical.",
-            "draftMessage": "Hi Vendor A,\n\nWe've received an alternative proposal with 3-day delivery. Could you match this timeline?\n\nBest regards,\nProcurement Team",
-            "suggestedAction": "Request faster delivery"
-        }
-    ]
+    # Check if cached insights are still valid (< 5 minutes old)
+    insights_data = deal.get("leverage_insights")
+    last_updated = deal.get("insights_last_updated")
 
-    return {"data": insights}
+    if insights_data and last_updated:
+        last_updated_time = datetime.fromisoformat(last_updated)
+        time_diff = (datetime.utcnow() - last_updated_time).total_seconds()
+        if time_diff < 300:  # 5 minutes cache
+            return {"data": insights_data}
+
+    # Generate fresh insights
+    try:
+        insights = await generate_leverage_insights(
+            benchmarks=deal.get("benchmarks", {}),
+            full_comparison=deal.get("fullComparison", []),
+            deal_priorities=deal.get("priorities", {}),
+            budget=deal.get("budget", {})
+        )
+
+        # Cache insights in database
+        await db.deals.update_one(
+            {"_id": ObjectId(deal_id)},
+            {
+                "$set": {
+                    "leverage_insights": insights,
+                    "insights_last_updated": datetime.utcnow().isoformat()
+                }
+            }
+        )
+
+        return {"data": insights}
+    except Exception as e:
+        print(f"Error generating insights: {e}")
+        # Return empty insights on error
+        return {
+            "data": {
+                "generated_at": datetime.utcnow().isoformat(),
+                "insights": [],
+                "summary": "Unable to generate insights at this time",
+                "confidence_score": 0
+            }
+        }
+
+
+@router.post("/{deal_id}/insights/refresh")
+async def refresh_insights(deal_id: str):
+    """Force refresh leverage insights"""
+    from app.utils.vendor_extraction import generate_leverage_insights
+
+    db = get_database()
+
+    if not ObjectId.is_valid(deal_id):
+        raise HTTPException(status_code=400, detail="Invalid deal ID")
+
+    deal = await db.deals.find_one({"_id": ObjectId(deal_id)})
+    if not deal:
+        raise HTTPException(status_code=404, detail="Deal not found")
+
+    try:
+        insights = await generate_leverage_insights(
+            benchmarks=deal.get("benchmarks", {}),
+            full_comparison=deal.get("fullComparison", []),
+            deal_priorities=deal.get("priorities", {}),
+            budget=deal.get("budget", {})
+        )
+
+        # Update insights in database
+        await db.deals.update_one(
+            {"_id": ObjectId(deal_id)},
+            {
+                "$set": {
+                    "leverage_insights": insights,
+                    "insights_last_updated": datetime.utcnow().isoformat()
+                }
+            }
+        )
+
+        return {"data": insights}
+    except Exception as e:
+        print(f"Error generating insights: {e}")
+        raise HTTPException(status_code=500, detail="Failed to generate insights")

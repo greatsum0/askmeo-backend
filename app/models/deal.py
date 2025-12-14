@@ -39,6 +39,8 @@ class Deal(BaseModel):
     createdAt: str = Field(default_factory=lambda: datetime.utcnow().isoformat())
     updatedAt: str = Field(default_factory=lambda: datetime.utcnow().isoformat())
     selectedVendorId: Optional[str] = None
+    leverage_insights: Optional[dict] = None
+    insights_last_updated: Optional[str] = None
 
     class Config:
         populate_by_name = True
