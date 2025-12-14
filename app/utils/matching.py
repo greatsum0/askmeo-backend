@@ -1,4 +1,5 @@
 from typing import List, Optional
+import random
 
 
 def calculate_match_percentage(
@@ -6,26 +7,19 @@ def calculate_match_percentage(
     categories: Optional[List[str]] = None,
     budget: Optional[int] = None
 ) -> int:
-    """Calculate vendor match percentage based on criteria"""
-    score = 0
-    total_factors = 0
+    """
+    Calculate vendor match percentage based on criteria.
+    Currently randomized for demo purposes (will be replaced with AI scoring).
+    """
+    # Randomize match percentage between 60-95% for variety
+    # Higher base if category matches
+    base_score = 60
 
-    # Category match (40% weight)
     if categories and vendor.get("category") in categories:
-        score += 40
-    total_factors += 40
+        base_score = 70  # Start higher if category matches
 
-    # Budget compatibility (30% weight)
-    if budget:
-        # Assume match if vendor exists
-        score += 30
-    total_factors += 30
+    # Add random variation
+    randomized_score = base_score + random.randint(0, 25)
 
-    # Other factors (30% weight) - contacts, region, etc.
-    if vendor.get("contacts"):
-        score += 15
-    if vendor.get("region"):
-        score += 15
-    total_factors += 30
-
-    return int((score / total_factors) * 100) if total_factors > 0 else 0
+    # Cap at 95% max
+    return min(randomized_score, 95)
