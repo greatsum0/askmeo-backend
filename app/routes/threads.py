@@ -2,7 +2,7 @@ from fastapi import APIRouter, HTTPException
 from typing import List, Dict, Any
 from app.database import get_database
 from app.schemas.thread import MessageCreate, ThreadListItem
-from app.utils.vendor_extraction import extract_vendor_info, update_deal_benchmarks
+from app.utils.vendor_extraction import extract_vendor_info, update_deal_benchmarks, extract_full_comparison_info, update_deal_full_comparison
 from app.services.negotiation import get_negotiation_service, NegotiationService
 from datetime import datetime
 from bson import ObjectId
@@ -48,7 +48,8 @@ async def _create_and_send_initial_message(
         if not external_vendor_id:
             external_vendor_id = str(vendor.get("_id", vendor_id))
 
-        # Get vendor email
+        # Get vendor name and email
+        vendor_name = vendor.get("name", f"Vendor {vendor_id[:6]}")
         vendor_email = "vendor@example.com"
         if vendor and vendor.get("contacts"):
             vendor_email = vendor["contacts"][0].get("email", vendor_email)
@@ -147,6 +148,11 @@ async def _create_and_send_initial_message(
             extracted_info = extract_vendor_info(incoming_message["body"])
             if extracted_info:
                 await update_deal_benchmarks(db, deal_id, vendor_id, extracted_info)
+
+                # Extract full comparison info and update deal comparison table
+                full_comparison_info = extract_full_comparison_info(incoming_message["body"])
+                if full_comparison_info:
+                    await update_deal_full_comparison(db, deal_id, vendor_id, vendor_name, full_comparison_info)
         except Exception as e:
             print(f"Error extracting vendor info: {str(e)}")
 
@@ -333,6 +339,13 @@ async def send_message(deal_id: str, thread_id: str, message: MessageCreate):
             print(f"DEBUG threads.py: extracted_info={extracted_info}")
             if extracted_info:
                 await update_deal_benchmarks(db, deal_id, vendor_id, extracted_info)
+
+                # Extract full comparison info and update deal comparison table
+                full_comparison_info = extract_full_comparison_info(incoming_message["body"])
+                if full_comparison_info:
+                    vendor = await db.vendors.find_one({"_id": ObjectId(vendor_id)}) if ObjectId.is_valid(vendor_id) else None
+                    vendor_name = vendor.get("name", f"Vendor {vendor_id[:6]}") if vendor else f"Vendor {vendor_id[:6]}"
+                    await update_deal_full_comparison(db, deal_id, vendor_id, vendor_name, full_comparison_info)
         except Exception as e:
             print(f"Error extracting vendor info: {str(e)}")
 

@@ -100,6 +100,8 @@ async def create_deal(deal: DealCreate):
             "type": "minimum_quotes",
             "minimumQuotes": deal.quotesNeeded
         },
+        "fullComparison": [],
+        "benchmarks": {},
         "createdAt": now,
         "updatedAt": now
     }
@@ -291,11 +293,11 @@ async def get_comparison(deal_id: str):
         raise HTTPException(status_code=404, detail="Deal not found")
 
     # Get real comparison data from deal if available
-    stored_comparison = deal.get("comparisonData")
+    full_comparison = deal.get("fullComparison")
 
-    if stored_comparison and len(stored_comparison) > 0:
-        # Return real comparison data from negotiations
-        return {"data": stored_comparison}
+    if full_comparison and len(full_comparison) > 0:
+        # Return real comparison data from full comparison table
+        return {"data": full_comparison}
 
     # If no comparison data yet, return placeholder for shortlisted vendors
     comparison = []
@@ -313,7 +315,8 @@ async def get_comparison(deal_id: str):
                 "paymentTerms": "Awaiting quote",
                 "version": 0
             },
-            "evidenceLinks": {}
+            "additionalInfo": {},
+            "updatedAt": deal.get("createdAt", datetime.utcnow().isoformat())
         })
 
     return {"data": comparison}
